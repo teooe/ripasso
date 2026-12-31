@@ -66,6 +66,13 @@ h3{font-size:17px;margin:32px 0 6px}h3:first-child{margin-top:0}
 .note{font-size:15px;color:var(--soft);margin:8px 0 12px}
 .acts{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .mini{color:var(--no);text-decoration:underline;font-size:15px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+thead th{font-size:14px;font-weight:400;color:var(--soft)}
+th,td{padding:10px 0 10px 12px;text-align:right;border-bottom:1px solid var(--line);font-weight:400;vertical-align:baseline}
+th:first-child{padding-left:0;text-align:left}td:last-child,tbody tr:last-child th,tbody tr:last-child td{font-weight:600}
+.big{font-size:56px;line-height:1;font-weight:700;margin:4px 0 6px;font-variant-numeric:tabular-nums}.under{margin:0 0 20px;color:var(--soft)}
+.opt small{display:block;color:var(--soft);font-size:14px}#fix{width:100%;margin-top:20px}
+@media(max-width:400px){nav{gap:6px}nav button{font-size:14px}}
 #padb svg{width:18px;height:18px;margin-right:7px;vertical-align:-3px}
 @media(min-width:900px){
 body.pad{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1fr)}
@@ -1777,12 +1784,14 @@ const fmt=s=>String(s).split(/(\$[^$]+\$[?.,;:)]*|‹[^›]+›)/).map(p=>{
   return esc(p)}).join('');
 
 // progressi: p[id]=[livello, ultima volta, giuste, sbagliate]
-let P={p:{},days:{},reset:0};
+// days[giorno]=risposte date, res[giorno]=[giuste, sbagliate]
+let P={p:{},days:{},res:{},reset:0};
 const KEY='ripasso-v1';
 const merge=o=>{if(!o||typeof o!=='object')return;P.reset=Math.max(P.reset,o.reset||0);
   for(const [k,v] of Object.entries(o.p||{}))if(!P.p[k]||v[1]>P.p[k][1])P.p[k]=[...v];
   for(const k in P.p)if(P.p[k][1]<=P.reset)delete P.p[k];
-  for(const [k,v] of Object.entries(o.days||{}))P.days[k]=Math.max(P.days[k]||0,v)};
+  for(const [k,v] of Object.entries(o.days||{}))P.days[k]=Math.max(P.days[k]||0,v);
+  for(const [k,v] of Object.entries(o.res||{}))if(!P.res[k]||v[0]+v[1]>P.res[k][0]+P.res[k][1])P.res[k]=[...v]};
 try{merge(JSON.parse(localStorage.getItem(KEY)))}catch{}
 const day=(t=Date.now())=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let db=null,path='',synced=false,busy=false,dirty=false;
@@ -1792,7 +1801,7 @@ const push=async()=>{if(!synced||busy||!dirty)return;busy=true;dirty=false;let w
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(P))}catch{}dirty=true;push()};
 
 let S={view:'t',off:[],bad:false,id:null,ord:[],sel:[],txt:'',done:false,ok:false,recent:[],topic:'',gs:'i',pad:innerWidth>=900,ink:[]};
-try{const o=JSON.parse(localStorage.getItem(KEY+'-ui'));if(o){S.view=o.view==='s'?'t':o.view||'t';S.off=o.off||[];S.bad=!!o.bad;if(typeof o.pad==="boolean")S.pad=o.pad}}catch{}
+try{const o=JSON.parse(localStorage.getItem(KEY+'-ui'));if(o){S.view='sr'.includes(o.view)?'t':o.view||'t';S.off=o.off||[];S.bad=!!o.bad;if(typeof o.pad==="boolean")S.pad=o.pad}}catch{}
 const keep=()=>{try{localStorage.setItem(KEY+'-ui',JSON.stringify({view:S.view,off:S.off,bad:S.bad,pad:S.pad}))}catch{}};
 let msg='',making=false,sample=null,sure=false;
 
@@ -1842,16 +1851,17 @@ const answer=skip=>{const q=find(S.id);if(!q||S.done)return;
   if(skip)S.sel=[];S.done=true;
   const o=P.p[q.id]||[0,0,0,0];
   P.p[q.id]=[S.ok?Math.min(o[0]+1,4):0,Date.now(),o[2]+(S.ok?1:0),o[3]+(S.ok?0:1)];
-  P.days[day()]=(P.days[day()]||0)+1;save();draw();$('why').scrollIntoView({block:'nearest'});$('go').focus({preventScroll:true})};
+  P.days[day()]=(P.days[day()]||0)+1;{const t=P.res[day()]??=[0,0];t[S.ok?0:1]++}save();draw();$('why').scrollIntoView({block:'nearest'});$('go').focus({preventScroll:true})};
 const next=()=>{S.ink=[];hist=[];pick();draw();$('main').scrollTop=0};
 
-const today=()=>'Oggi '+(P.days[day()]||0);
+const quiz=()=>S.view!=='s'&&S.view!=='r';
+const today=()=>{const n=P.days[day()]||0,t=P.res[day()];return t&&t[0]+t[1]===n?`Oggi ${t[0]} su ${n}`:'Oggi '+n};
 const head=()=>{if($('day'))$('day').textContent=today();
-  $('nav').innerHTML=[['t','Tutto'],['i','Informatica'],['a','Analisi'],['s','Argomenti']].map(([k,l])=>`<button data-v="${k}" aria-pressed="${S.view===k}">${l}</button>`).join('')};
+  $('nav').innerHTML=[['t','Tutto'],['i','Informatica'],['a','Analisi'],['r','Risultati'],['s','Argomenti']].map(([k,l])=>`<button data-v="${k}" aria-pressed="${S.view===k}">${l}</button>`).join('')};
 
 const showPad=()=>{const on=S.pad&&!$('foot').hidden;$('pad').hidden=!on;document.body.classList.toggle('pad',on)};
-const draw=()=>{head();const v=$('view');$('foot').hidden=S.view==='s'||!S.id;showPad();$('padb').setAttribute('aria-pressed',!!S.pad);if(!$('pad').hidden)paint();
-  if(S.view==='s')return setup();
+const draw=()=>{head();const v=$('view');$('foot').hidden=!quiz()||!S.id;showPad();$('padb').setAttribute('aria-pressed',!!S.pad);if(!$('pad').hidden)paint();
+  if(S.view==='s')return setup();if(S.view==='r')return stats();
   const q=find(S.id);
   if(!q){v.innerHTML=S.bad?'<h2>Nessun errore da ripassare qui</h2><p>Hai recuperato tutte le domande sbagliate.</p><button class="go" id="allq">Torna a tutte le domande</button>':'<h2>Nessun argomento selezionato</h2><p>Riattivane almeno uno in Argomenti.</p>';
     if($('allq'))$('allq').onclick=()=>{S.bad=false;keep();next()};return}
@@ -1866,6 +1876,26 @@ const draw=()=>{head();const v=$('view');$('foot').hidden=S.view==='s'||!S.id;sh
   foot()};
 const foot=()=>{const q=find(S.id);if(!q)return;$('skip').hidden=S.done;$('go').textContent=S.done?'Avanti':'Conferma';$('go').disabled=!S.done&&!(q.o.length?S.sel.length:S.txt.trim())};
 
+const stats=()=>{
+  const sum=qs=>qs.reduce((t,q)=>{const p=P.p[q.id];return p?[t[0]+p[2],t[1]+p[3]]:t},[0,0]);
+  const last=n=>{let t=[0,0];for(let i=0;i<n;i++){const d=new Date();d.setDate(d.getDate()-i);const x=P.res[day(d)];if(x)t=[t[0]+x[0],t[1]+x[1]]}return t};
+  const pc=([g,s])=>g+s?Math.round(g/(g+s)*100)+'%':'–';
+  const tab=(h,rs)=>`<table><thead><tr><th scope="col">${h}</th><th scope="col">Giuste</th><th scope="col">Sbagliate</th><th scope="col">%</th></tr></thead><tbody>${rs.map(([l,t])=>`<tr><th scope="row">${l}</th><td>${t[0]}</td><td>${t[1]}</td><td>${pc(t)}</td></tr>`).join('')}</tbody></table>`;
+  const A=all(),tot=sum(A),n=tot[0]+tot[1],seen=A.filter(q=>P.p[q.id]).length,bad=A.filter(isBad).length,v=$('view');
+  if(!n){v.innerHTML='<h2>Ancora nessuna risposta</h2><p>Rispondi a qualche domanda: qui vedrai quante ne fai giuste e quante sbagliate.</p>';return}
+  const arg=s=>{const rs=Object.entries(TOP).filter(([,t])=>t[0]===s).map(([k,t])=>[t[1],sum(A.filter(q=>q.top===k))]).filter(([,t])=>t[0]+t[1]).sort((a,b)=>a[1][0]/(a[1][0]+a[1][1])-b[1][0]/(b[1][0]+b[1][1])||b[1][1]-a[1][1]);
+    return rs.length?`<h3>${SUB[s]}</h3>`+tab('Argomento',[...rs,['Totale',sum(A.filter(q=>TOP[q.top][0]===s))]]):''};
+  const worst=A.filter(q=>P.p[q.id]?.[3]).sort((a,b)=>P.p[b.id][3]-P.p[a.id][3]||P.p[a.id][2]-P.p[b.id][2]).slice(0,5);
+  v.innerHTML=`<p class="big">${pc(tot)}</p><p class="under">di risposte giuste: ${tot[0]} su ${n}. Hai visto ${seen} domande su ${A.length}.</p>
+  ${tab('Periodo',[['Oggi',last(1)],['Ultimi 7 giorni',last(7)],['Da sempre',tot]])}
+  ${arg('i')}${arg('a')}
+  ${worst.length?`<h3>Le domande che sbagli di più</h3>${worst.map(q=>`<button class="opt" data-w="${q.id}"><span>${fmt(q.q)}<small>${TOP[q.top][1]}: sbagliata ${P.p[q.id][3]} su ${P.p[q.id][2]+P.p[q.id][3]}</small></span></button>`).join('')}`:''}
+  ${bad?`<button class="go" id="fix">Ripassa gli errori (${bad})</button>`:''}
+  <p class="note">Gli argomenti partono da quello che ti riesce peggio. “Non lo so” conta come sbagliata.</p>`;
+  const open=id=>{S.view='t';keep();S.ink=[];hist=[];pick();if(id){const q=find(id);Object.assign(S,{id,sel:[],txt:'',done:false,ok:false,ord:q.o.map((_,i)=>i).sort(()=>Math.random()-.5)});S.recent=[id,...S.recent.filter(x=>x!==id)].slice(0,6)}draw();$('main').scrollTop=0};
+  v.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>open(b.dataset.w));
+  if($('fix'))$('fix').onclick=()=>{S.bad=true;S.off=[];open()}};
+
 const setup=()=>{
   const rows=s=>Object.entries(TOP).filter(([,t])=>t[0]===s).map(([k,t])=>{const qs=all().filter(q=>q.top===k);if(!qs.length)return '';
     const n=qs.filter(q=>P.p[q.id]&&P.p[q.id][0]>0).length;
@@ -1879,14 +1909,14 @@ const setup=()=>{
   <textarea id="topic" rows="4" aria-label="Argomento o appunti" placeholder="Es. interprete universale, teorema di Lagrange…"></textarea>
   <div class="acts">${['i','a'].map(k=>`<button class="alt" data-g="${k}" aria-pressed="${S.gs===k}">${SUB[k]}</button>`).join('')}<button class="go" id="gen" ${making||!sample||!synced?'disabled':''}>${making?'Sto scrivendo…':'Crea 5 domande'}</button></div>
   <p class="note" id="msg" role="status">${esc(msg||(sample&&synced?'':'Disponibile quando la pagina è collegata al tuo account Claude.'))}</p>
-  </div><h3>Progressi</h3><p class="note">${synced?'Salvati nel tuo account, su tutti i dispositivi.':'Salvati su questo dispositivo. <span id="off"></span>'}</p>
-  <button class="alt" id="reset">${sure?'Tocca ancora per azzerare tutto':'Azzera i progressi'}</button>`;
+  </div><h3>Progressi e risultati</h3><p class="note">${synced?'Salvati nel tuo account, su tutti i dispositivi.':'Salvati su questo dispositivo. <span id="off"></span>'}</p>
+  <button class="alt" id="reset">${sure?'Tocca ancora per azzerare tutto':'Azzera progressi e risultati'}</button>`;
   const t=$('topic');t.value=S.topic;t.oninput=()=>S.topic=t.value;
   $('bad').onchange=e=>{S.bad=e.target.checked;keep();S.id=null};
   document.querySelectorAll('[data-t]').forEach(c=>c.onchange=()=>{S.off=S.off.filter(x=>x!==c.dataset.t);if(!c.checked)S.off.push(c.dataset.t);keep();S.id=null});
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{S.gs=b.dataset.g;draw()});
   $('gen').onclick=make;
-  $('reset').onclick=()=>{if(!sure){sure=true;return draw()}sure=false;P={p:{},days:{},reset:Date.now()};save();draw()}};
+  $('reset').onclick=()=>{if(!sure){sure=true;return draw()}sure=false;P={p:{},days:{},res:{},reset:Date.now()};save();draw()}};
 
 // se manca il doppio backslash, \frac diventa un carattere di controllo: lo ripristino
 const fix=s=>String(s??'').replace(/\f/g,'\\f').replace(/\x08/g,'\\b').replace(/\t(?=[a-z])/g,'\\t').replace(/\r(?=[a-z])/g,'\\r').replace(/\$\$/g,'$').replace(/`([^`]+)`/g,'‹$1›');
@@ -1910,15 +1940,15 @@ Almeno due domande devono avere più risposte giuste. Verifica ogni opzione prim
   making=false;if(S.view==='s')draw()};
 
 $('nav').onclick=e=>{const b=e.target.closest('[data-v]');if(!b||b.dataset.v===S.view)return;S.view=b.dataset.v;sure=false;msg='';keep();
-  if(S.view==='s'){draw();$('main').scrollTop=0}else{const q=find(S.id);if(!q||S.done||(S.view!=='t'&&TOP[q.top][0]!==S.view))next();else draw()}};
+  if(!quiz()){draw();$('main').scrollTop=0}else{const q=find(S.id);if(!q||S.done||(S.view!=='t'&&TOP[q.top][0]!==S.view))next();else draw()}};
 const choose=i=>{const q=find(S.id);if(S.done)return;S.sel=q.r.length>1?(S.sel.includes(i)?S.sel.filter(x=>x!==i):[...S.sel,i]):[i];draw();document.querySelector(`[data-o="${i}"]`)?.focus({preventScroll:true})};
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(b)choose(+b.dataset.o)});
 $('go').onclick=()=>S.done?next():answer();$('skip').onclick=()=>answer(true);
-addEventListener('keydown',e=>{if(S.view==='s'||/INPUT|TEXTAREA/.test(e.target.tagName))return;const i=S.ord[+e.key-1];if(i!==undefined&&!S.done)choose(i)});
+addEventListener('keydown',e=>{if(!quiz()||/INPUT|TEXTAREA/.test(e.target.tagName))return;const i=S.ord[+e.key-1];if(i!==undefined&&!S.done)choose(i)});
 
 
 
-const start=d=>{if(d&&d.view)Object.assign(S,d);if(S.view!=='s'&&!find(S.id)&&!String(S.id).startsWith('g'))pick();draw()};
+const start=d=>{if(d&&d.view)Object.assign(S,d);if(quiz()&&!find(S.id)&&!String(S.id).startsWith('g'))pick();draw()};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
 hot?.ready?hot.ready(start):start(hot?.data??{});
 
@@ -1932,7 +1962,7 @@ hot?.ready?hot.ready(start):start(hot?.data??{});
       const first=!synced;synced=true;
       if(first&&Object.keys(P.p).length&&JSON.stringify(P.p)!==JSON.stringify(pr?.p))dirty=true;
       if(before!==JSON.stringify(P))try{localStorage.setItem(KEY,JSON.stringify(P))}catch{}
-      push();if(S.view==='s'){if(document.activeElement?.id!=='topic')draw()}else{head();if(!find(S.id)){pick();draw()}}
+      push();if(S.view==='s'){if(document.activeElement?.id!=='topic')draw()}else if(S.view==='r')draw();else{head();if(!find(S.id)){pick();draw()}}
     },()=>{synced=false})}catch{}})();
 }
 </script><script>
